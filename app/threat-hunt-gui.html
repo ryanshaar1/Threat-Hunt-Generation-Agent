@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Threat Hunt Agent</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e14;
+    --bg2: #0f1419;
+    --bg3: #141a22;
+    --bg4: #1a2230;
+    --border: #1e2d3d;
+    --border2: #243447;
+    --accent: #00d4aa;
+    --accent2: #0094cc;
+    --accent-dim: rgba(0, 212, 170, 0.12);
+    --accent-dim2: rgba(0, 148, 204, 0.1);
+    --text: #c5d0de;
+    --text2: #7a8fa6;
+    --text3: #3d5166;
+    --red: #ff4757;
+    --amber: #f0a500;
+    --green: #00d4aa;
+    --purple: #9d7cf4;
+    --pink: #e05c9f;
+    --font-mono: 'IBM Plex Mono', monospace;
+    --font-sans: 'IBM Plex Sans', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* scanline overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+    pointer-events: none; z-index: 0;
+  }
+
+  .layout { display: grid; grid-template-columns: 1fr 2fr; min-height: 100vh; position: relative; z-index: 1; }
+
+  /* LEFT PANEL */
+  .left-panel {
+    background: var(--bg2);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    padding: 0;
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  }
+
+  .logo-bar {
+    padding: 24px 24px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo-icon {
+    width: 36px; height: 36px;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    position: relative; overflow: hidden;
+  }
+  .logo-icon::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: var(--accent-dim);
+  }
+  .logo-icon svg { position: relative; z-index: 1; }
+  .logo-text { font-family: var(--font-mono); font-size: 13px; font-weight: 500; }
+  .logo-text span { color: var(--accent); }
+  .logo-sub { font-size: 10px; color: var(--text3); margin-top: 1px; text-transform: uppercase; letter-spacing: 0.08em; }
+
+  .input-section { padding: 20px 24px; flex: 1; }
+
+  .field-label {
+    font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+    color: var(--text3); text-transform: uppercase; letter-spacing: 0.1em;
+    margin-bottom: 8px; display: flex; align-items: center; gap: 6px;
+  }
+  .field-label::before { content: '//'; color: var(--accent); }
+
+  textarea#huntInput {
+    width: 100%; min-height: 180px; resize: vertical;
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 6px; padding: 12px 14px;
+    font-family: var(--font-mono); font-size: 13px;
+    color: var(--text); line-height: 1.6; outline: none;
+    transition: border-color 0.2s;
+  }
+  textarea#huntInput:focus { border-color: var(--accent); }
+  textarea#huntInput::placeholder { color: var(--text3); }
+
+  .run-btn {
+    width: 100%; margin-top: 14px;
+    background: var(--accent); color: #000;
+    border: none; border-radius: 6px;
+    padding: 11px 16px; font-family: var(--font-mono); font-size: 13px; font-weight: 500;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: all 0.15s; letter-spacing: 0.02em;
+  }
+  .run-btn:hover { background: #00f0c0; transform: translateY(-1px); }
+  .run-btn:active { transform: translateY(0); }
+  .run-btn:disabled { background: #1a3d35; color: var(--text3); cursor: not-allowed; transform: none; }
+  .run-btn .play { width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 9px; border-color: transparent transparent transparent #000; }
+
+  .examples-section {
+    padding: 16px 24px 20px;
+    border-top: 1px solid var(--border);
+  }
+  .examples-label {
+    font-family: var(--font-mono); font-size: 10px; color: var(--text3);
+    text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px;
+  }
+  .ex-btn {
+    display: block; width: 100%; text-align: left;
+    background: transparent; border: 1px solid var(--border);
+    border-radius: 4px; padding: 7px 10px; margin-bottom: 6px;
+    font-family: var(--font-mono); font-size: 11px; color: var(--text2);
+    cursor: pointer; transition: all 0.15s; line-height: 1.4;
+  }
+  .ex-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+  .ex-btn .ex-tag {
+    display: inline-block; background: var(--bg4);
+    color: var(--accent2); font-size: 9px; padding: 1px 5px; border-radius: 3px;
+    margin-right: 6px; vertical-align: middle;
+  }
+
+  .status-bar {
+    padding: 10px 24px; border-top: 1px solid var(--border);
+    font-family: var(--font-mono); font-size: 11px; color: var(--text3);
+    display: flex; align-items: center; gap: 8px; min-height: 38px;
+  }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text3); flex-shrink: 0; }
+  .status-dot.running { background: var(--amber); animation: pulse 1s ease-in-out infinite; }
+  .status-dot.done { background: var(--accent); }
+  .status-dot.error { background: var(--red); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  /* RIGHT PANEL */
+  .right-panel {
+    background: var(--bg);
+    padding: 28px 32px;
+    overflow-y: auto;
+  }
+
+  .empty-state {
+    height: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 60px 20px;
+  }
+  .empty-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px;
+    margin-bottom: 32px; opacity: 0.2;
+  }
+  .empty-cell { width: 40px; height: 40px; border: 1px solid var(--accent); border-radius: 4px; }
+  .empty-cell:nth-child(2n) { opacity: 0.4; }
+  .empty-title { font-family: var(--font-mono); font-size: 14px; color: var(--text3); margin-bottom: 8px; }
+  .empty-sub { font-size: 13px; color: var(--text3); }
+
+  /* RESULTS */
+  .report-header {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    margin-bottom: 24px; gap: 16px;
+  }
+  .report-title {
+    font-family: var(--font-mono); font-size: 18px; font-weight: 500;
+    color: #fff; line-height: 1.3;
+  }
+  .report-badge {
+    background: var(--accent-dim); border: 1px solid var(--accent);
+    color: var(--accent); font-family: var(--font-mono); font-size: 10px;
+    padding: 4px 10px; border-radius: 3px; white-space: nowrap; flex-shrink: 0; margin-top: 4px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+  }
+
+  .sections { display: flex; flex-direction: column; gap: 2px; }
+
+  .section {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 6px; overflow: hidden;
+    transition: border-color 0.15s;
+  }
+  .section:hover { border-color: var(--border2); }
+  .section.open { border-color: var(--border2); }
+
+  .section-head {
+    padding: 12px 16px; display: flex; align-items: center; gap: 12px;
+    cursor: pointer; user-select: none;
+  }
+  .section-head:hover { background: var(--bg3); }
+
+  .s-num {
+    font-family: var(--font-mono); font-size: 10px; color: var(--text3);
+    width: 22px; flex-shrink: 0;
+  }
+  .s-icon {
+    width: 26px; height: 26px; border-radius: 5px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px;
+  }
+  .s-name { font-family: var(--font-mono); font-size: 12px; color: var(--text); flex: 1; }
+  .s-chev { font-size: 10px; color: var(--text3); transition: transform 0.2s; }
+  .section.open .s-chev { transform: rotate(180deg); }
+
+  .section-body { display: none; padding: 4px 16px 16px 60px; }
+  .section.open .section-body { display: block; }
+
+  .s-text { font-size: 14px; color: var(--text); line-height: 1.75; }
+  .s-text ul { padding-left: 18px; }
+  .s-text li { margin: 5px 0; color: var(--text2); }
+  .s-text li::marker { color: var(--accent); }
+  .s-text p { margin: 4px 0; }
+
+  pre.code-block {
+    background: var(--bg); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent2);
+    border-radius: 4px; padding: 14px 16px;
+    font-family: var(--font-mono); font-size: 12px;
+    color: #a8d8ea; line-height: 1.6; overflow-x: auto;
+    margin-top: 8px;
+  }
+  pre.code-block .kw { color: #cc99cd; }
+  pre.code-block .fn { color: #6fc3df; }
+  pre.code-block .str { color: #7ec699; }
+
+  .attck-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .attck-tag {
+    background: var(--accent-dim2); border: 1px solid rgba(0,148,204,0.25);
+    color: var(--accent2); font-family: var(--font-mono); font-size: 11px;
+    padding: 3px 10px; border-radius: 3px;
+  }
+
+  .conf-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+  .conf-track { flex: 1; height: 4px; background: var(--bg4); border-radius: 2px; }
+  .conf-fill { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); border-radius: 2px; transition: width 0.8s ease; }
+  .conf-num { font-family: var(--font-mono); font-size: 12px; color: var(--accent); min-width: 35px; }
+
+  .kv-row { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+  .kv-row:last-child { border-bottom: none; }
+  .kv-key { font-family: var(--font-mono); font-size: 12px; color: var(--text3); min-width: 140px; }
+  .kv-val { font-size: 13px; color: var(--text2); line-height: 1.5; }
+
+  .json-toggle-btn {
+    background: transparent; border: 1px solid var(--border);
+    color: var(--text3); font-family: var(--font-mono); font-size: 11px;
+    padding: 7px 14px; border-radius: 4px; cursor: pointer;
+    display: flex; align-items: center; gap: 8px; margin-top: 20px;
+    transition: all 0.15s;
+  }
+  .json-toggle-btn:hover { border-color: var(--border2); color: var(--text2); }
+
+  .json-raw { display: none; margin-top: 10px; }
+  .json-raw.open { display: block; }
+  .json-raw pre {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 4px; padding: 16px;
+    font-family: var(--font-mono); font-size: 12px; color: var(--text2);
+    overflow-x: auto; line-height: 1.6; max-height: 500px; overflow-y: auto;
+  }
+
+  .err-box {
+    background: rgba(255,71,87,0.08); border: 1px solid rgba(255,71,87,0.3);
+    border-radius: 6px; padding: 16px 20px;
+    font-family: var(--font-mono); font-size: 13px; color: #ff6b7a; line-height: 1.6;
+  }
+  .err-box .err-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--red); margin-bottom: 8px; }
+
+  /* SECTION COLOR SCHEMES */
+  .si-hunt { background: rgba(0,212,170,0.12); }
+  .si-obj  { background: rgba(0,212,170,0.08); }
+  .si-hyp  { background: rgba(0,148,204,0.12); }
+  .si-att  { background: rgba(240,165,0,0.12); }
+  .si-tel  { background: rgba(99,211,82,0.1); }
+  .si-str  { background: rgba(0,148,204,0.1); }
+  .si-py   { background: rgba(240,165,0,0.1); }
+  .si-piv  { background: rgba(224,92,159,0.1); }
+  .si-fp   { background: rgba(255,71,87,0.1); }
+  .si-det  { background: rgba(157,124,244,0.12); }
+  .si-conf { background: rgba(0,212,170,0.08); }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    .left-panel { position: static; height: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <!-- LEFT -->
+  <div class="left-panel">
+    <div class="logo-bar">
+      <div class="logo-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00d4aa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+        </svg>
+      </div>
+      <div>
+        <div class="logo-text"><span>hunt</span>agent</div>
+        <div class="logo-sub">qwen2.5-coder · ollama</div>
+      </div>
+    </div>
+
+    <div class="input-section">
+      <div class="field-label">Input</div>
+      <textarea id="huntInput" placeholder="Enter threat intel, TTP, hypothesis, or IOC...
+
+e.g. Suspicious PowerShell execution spawned from WINWORD.EXE with -enc flag, possible macro-based phishing..."></textarea>
+
+      <button class="run-btn" id="runBtn" onclick="runHunt()">
+        <div class="play"></div>
+        RUN HUNT
+      </button>
+    </div>
+
+    <div class="examples-section">
+      <div class="examples-label">Quick examples</div>
+
+      <button class="ex-btn" onclick="setExample('PowerShell spawned from WINWORD.EXE with -EncodedCommand flag. Possible phishing macro execution leading to process injection or download cradle.')">
+        <span class="ex-tag">T1566</span>Macro → PowerShell execution
+      </button>
+      <button class="ex-btn" onclick="setExample('LSASS memory dumped via procdump.exe or comsvcs.dll MiniDump export. Suspected credential harvesting for lateral movement.')">
+        <span class="ex-tag">T1003</span>LSASS credential dump
+      </button>
+      <button class="ex-btn" onclick="setExample('Regular outbound HTTPS beaconing to rare external IPs at fixed intervals (every 5 minutes). Possible C2 communication over port 443.')">
+        <span class="ex-tag">T1071</span>C2 beaconing over HTTPS
+      </button>
+      <button class="ex-btn" onclick="setExample('certutil.exe or bitsadmin.exe used to download a remote payload. Living-off-the-land technique to bypass application whitelisting.')">
+        <span class="ex-tag">T1218</span>LOLBin payload delivery
+      </button>
+      <button class="ex-btn" onclick="setExample('New scheduled task created by non-admin account pointing to a temp directory. Possible persistence mechanism after initial access.')">
+        <span class="ex-tag">T1053</span>Persistence via scheduled task
+      </button>
+    </div>
+
+    <div class="status-bar" id="statusBar">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="statusText">ready</span>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="right-panel" id="rightPanel">
+    <div class="empty-state" id="emptyState">
+      <div class="empty-grid">
+        <div class="empty-cell"></div><div class="empty-cell"></div><div class="empty-cell"></div>
+        <div class="empty-cell"></div><div class="empty-cell"></div><div class="empty-cell"></div>
+        <div class="empty-cell"></div><div class="empty-cell"></div><div class="empty-cell"></div>
+      </div>
+      <div class="empty-title">// no hunt loaded</div>
+      <div class="empty-sub">Enter threat intel or select an example<br>and hit RUN HUNT</div>
+    </div>
+
+    <div id="results" style="display:none"></div>
+  </div>
+</div>
+
+<script>
+const MODEL = 'qwen2.5-coder:7b-base-q8_0';
+const OLLAMA_URL = 'http://localhost:11434/v1/completions';
+
+function setExample(txt) {
+  document.getElementById('huntInput').value = txt;
+  document.getElementById('huntInput').focus();
+}
+
+function setStatus(state, text) {
+  const dot = document.getElementById('statusDot');
+  const txt = document.getElementById('statusText');
+  dot.className = 'status-dot' + (state ? ' ' + state : '');
+  txt.textContent = text;
+}
+
+const SECTION_META = [
+  { keys: ['hunt title'],           cls: 'si-hunt', icon: '⬡', label: 'Hunt Title' },
+  { keys: ['hunt objective'],       cls: 'si-obj',  icon: '◎', label: 'Hunt Objective' },
+  { keys: ['hypothesis'],           cls: 'si-hyp',  icon: '⬤', label: 'Hypothesis Breakdown' },
+  { keys: ['att&ck', 'attack'],     cls: 'si-att',  icon: '▲', label: 'ATT&CK Mapping' },
+  { keys: ['telemetry'],            cls: 'si-tel',  icon: '◈', label: 'Required Telemetry' },
+  { keys: ['strategy'],             cls: 'si-str',  icon: '◇', label: 'Hunt Strategy' },
+  { keys: ['pyspark', 'spark'],     cls: 'si-py',   icon: '⚡', label: 'PySpark Examples' },
+  { keys: ['pivot'],                cls: 'si-piv',  icon: '↕', label: 'Pivot Ideas' },
+  { keys: ['false positive', 'benign'], cls: 'si-fp', icon: '⚠', label: 'False Positives' },
+  { keys: ['detection', 'engineering'], cls: 'si-det', icon: '⬡', label: 'Detection Engineering' },
+  { keys: ['confidence', 'gap'],    cls: 'si-conf', icon: '◉', label: 'Confidence / Gaps' },
+];
+
+function getMeta(key) {
+  const lk = key.toLowerCase();
+  for (const m of SECTION_META) {
+    if (m.keys.some(k => lk.includes(k))) return m;
+  }
+  return { cls: 'si-hyp', icon: '•', label: key };
+}
+
+function esc(str) {
+  return String(str)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderValue(key, value) {
+  const lk = key.toLowerCase();
+
+  if (lk.includes('pyspark') || lk.includes('spark') || lk.includes('code')) {
+    if (typeof value === 'string') return `<pre class="code-block">${esc(value)}</pre>`;
+    if (Array.isArray(value)) {
+      return value.map(item => {
+        if (typeof item === 'object' && item !== null) {
+          return Object.entries(item).map(([sk, sv]) => {
+            const slk = sk.toLowerCase();
+            if (slk === 'code' || (typeof sv === 'string' && (sv.includes('spark.') || sv.includes('.df') || sv.includes('pyspark')))) {
+              return `<div style="margin-bottom:6px"><span style="font-family:var(--font-mono);font-size:10px;color:var(--text3);text-transform:uppercase">${esc(sk)}</span><pre class="code-block">${esc(String(sv))}</pre></div>`;
+            }
+            return `<div class="kv-row"><span class="kv-key">${esc(sk)}</span><span class="kv-val">${esc(String(sv))}</span></div>`;
+          }).join('');
+        }
+        return `<pre class="code-block">${esc(String(item))}</pre>`;
+      }).join('<div style="height:8px"></div>');
+    }
+  }
+
+  if (lk.includes('att&ck') || lk.includes('attack') || lk.includes('mapping')) {
+    const tags = extractTags(value);
+    if (tags.length) {
+      return `<div class="attck-wrap">${tags.map(t => `<span class="attck-tag">${esc(t)}</span>`).join('')}</div>`;
+    }
+  }
+
+  if (lk.includes('confidence')) {
+    const num = extractConf(value);
+    const display = typeof value === 'string' ? value : (Array.isArray(value) ? value.join('\n') : JSON.stringify(value, null, 2));
+    let html = `<div class="s-text">${renderText(display)}</div>`;
+    if (num !== null) {
+      html += `<div class="conf-row"><div class="conf-track"><div class="conf-fill" style="width:${num}%"></div></div><span class="conf-num">${num}%</span></div>`;
+    }
+    return html;
+  }
+
+  if (Array.isArray(value)) {
+    const allSimple = value.every(i => typeof i !== 'object');
+    if (allSimple) {
+      return `<ul class="s-text">${value.map(i => `<li>${esc(String(i))}</li>`).join('')}</ul>`;
+    }
+    return value.map((item, idx) => {
+      if (typeof item === 'object' && item !== null) {
+        return `<div style="margin-bottom:10px;padding:10px 12px;background:var(--bg3);border-radius:4px;border:1px solid var(--border)">${
+          Object.entries(item).map(([sk, sv]) => {
+            if (sk.toLowerCase() === 'code' || (typeof sv === 'string' && sv.includes('spark.'))) {
+              return `<div style="margin-top:6px"><span style="font-family:var(--font-mono);font-size:10px;color:var(--text3)">${esc(sk)}</span><pre class="code-block">${esc(String(sv))}</pre></div>`;
+            }
+            return `<div class="kv-row"><span class="kv-key">${esc(sk)}</span><span class="kv-val">${esc(String(sv))}</span></div>`;
+          }).join('')
+        }</div>`;
+      }
+      return `<div style="padding:5px 0;font-size:14px;color:var(--text2)">– ${esc(String(item))}</div>`;
+    }).join('');
+  }
+
+  if (typeof value === 'object' && value !== null) {
+    return `<div>${Object.entries(value).map(([sk,sv]) =>
+      `<div class="kv-row"><span class="kv-key">${esc(sk)}</span><span class="kv-val">${esc(String(sv))}</span></div>`
+    ).join('')}</div>`;
+  }
+
+  return `<div class="s-text">${renderText(String(value))}</div>`;
+}
+
+function renderText(txt) {
+  return txt.split('\n').map(line => {
+    const stripped = line.replace(/^[-•*]\s+/, '');
+    if (stripped !== line) return `<li>${esc(stripped)}</li>`;
+    return `<p>${esc(line)}</p>`;
+  }).join('');
+}
+
+function extractTags(val) {
+  if (typeof val === 'string') {
+    const matches = val.match(/T\d{4}(?:\.\d{3})?/g);
+    if (matches) return [...new Set(matches)];
+    return val.split(/[,\n;]+/).map(s => s.trim()).filter(Boolean).slice(0, 12);
+  }
+  if (Array.isArray(val)) return val.map(String).slice(0, 12);
+  if (typeof val === 'object') {
+    const flat = [];
+    for (const v of Object.values(val)) {
+      if (typeof v === 'string') flat.push(...(v.match(/T\d{4}(?:\.\d{3})?/g) || [v]));
+    }
+    return [...new Set(flat)].slice(0, 12);
+  }
+  return [];
+}
+
+function extractConf(val) {
+  const str = typeof val === 'string' ? val : JSON.stringify(val);
+  const m = str.match(/(\d{1,3})\s*%/);
+  if (m) return Math.min(100, parseInt(m[1]));
+  const words = { 'high': 85, 'medium': 55, 'low': 25, 'very high': 92 };
+  for (const [w, n] of Object.entries(words)) {
+    if (str.toLowerCase().includes(w)) return n;
+  }
+  return null;
+}
+
+function toggle(id) {
+  const sec = document.getElementById('sec-' + id);
+  sec.classList.toggle('open');
+}
+
+function toggleJson() {
+  const box = document.getElementById('jsonRaw');
+  const btn = document.getElementById('jsonToggleBtn');
+  box.classList.toggle('open');
+  btn.textContent = box.classList.contains('open') ? '{ } hide raw json' : '{ } view raw json';
+}
+
+async function runHunt() {
+  const input = document.getElementById('huntInput').value.trim();
+  if (!input) return;
+
+  const btn = document.getElementById('runBtn');
+  const results = document.getElementById('results');
+  const emptyState = document.getElementById('emptyState');
+
+  btn.disabled = true;
+  setStatus('running', 'running hunt...');
+  results.style.display = 'none';
+  emptyState.style.display = 'flex';
+
+  const prompt = `You are a threat hunting assistant.
+Input: ${input}
+
+Generate structured output with these fields:
+- Hunt Title
+- Hunt Objective
+- Hypothesis Breakdown
+- ATT&CK Mapping
+- Required Telemetry
+- Hunt Strategy
+- PySpark Hunt Examples
+- Pivot Ideas
+- False Positives / Benign Explanations
+- Detection Engineering Follow-up
+- Confidence / Gaps
+
+Respond ONLY with a valid JSON object. No markdown, no backticks, no explanation before or after the JSON.`;
+
+  try {
+    const resp = await fetch(OLLAMA_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: MODEL,
+        prompt,
+        temperature: 0.2,
+        max_tokens: 2048,
+        stream: false
+      })
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text();
+      throw new Error(`HTTP ${resp.status}: ${errText}`);
+    }
+
+    const data = await resp.json();
+    let text = data.choices[0].text;
+    text = text.replace(/```json\s*/gi, '').replace(/```/g, '').trim();
+
+    const firstBrace = text.indexOf('{');
+    const lastBrace = text.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace !== -1) {
+      text = text.slice(firstBrace, lastBrace + 1);
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (e) {
+      parsed = { 'Raw Output': text };
+    }
+
+    renderResults(parsed);
+    setStatus('done', 'hunt complete');
+    emptyState.style.display = 'none';
+    results.style.display = 'block';
+
+  } catch (err) {
+    emptyState.style.display = 'none';
+    results.style.display = 'block';
+    results.innerHTML = `<div class="err-box">
+      <div class="err-title">// connection error</div>
+      <p>Could not reach Ollama at <code style="color:#ff9eaa">${OLLAMA_URL}</code></p>
+      <p style="margin-top:8px;color:#ff9eaa;font-size:12px">${esc(err.message)}</p>
+      <p style="margin-top:12px;font-size:12px;color:var(--text3)">Make sure Ollama is running:<br>
+      <code>OLLAMA_ORIGINS=* ollama serve</code></p>
+    </div>`;
+    setStatus('error', 'connection failed');
+  }
+
+  btn.disabled = false;
+}
+
+function renderResults(data) {
+  const results = document.getElementById('results');
+  const titleKey = Object.keys(data).find(k => k.toLowerCase().includes('hunt title')) || null;
+  const title = titleKey ? data[titleKey] : 'Threat Hunt Report';
+  const entries = Object.entries(data).filter(([k]) => !k.toLowerCase().includes('hunt title'));
+
+  let html = `<div class="report-header">
+    <div class="report-title">${esc(String(title))}</div>
+    <div class="report-badge">structured hunt</div>
+  </div>
+  <div class="sections">`;
+
+  entries.forEach(([key, value], i) => {
+    const meta = getMeta(key);
+    html += `<div class="section" id="sec-${i}">
+      <div class="section-head" onclick="toggle(${i})">
+        <span class="s-num">0${i+1}</span>
+        <div class="s-icon ${meta.cls}">${meta.icon}</div>
+        <span class="s-name">${esc(key)}</span>
+        <span class="s-chev">▼</span>
+      </div>
+      <div class="section-body">
+        ${renderValue(key, value)}
+      </div>
+    </div>`;
+  });
+
+  html += `</div>
+  <button class="json-toggle-btn" id="jsonToggleBtn" onclick="toggleJson()">{ } view raw json</button>
+  <div class="json-raw" id="jsonRaw">
+    <pre>${esc(JSON.stringify(data, null, 2))}</pre>
+  </div>`;
+
+  results.innerHTML = html;
+
+  if (document.getElementById('sec-0')) {
+    document.getElementById('sec-0').classList.add('open');
+  }
+}
+
+document.getElementById('huntInput').addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') runHunt();
+});
+</script>
+</body>
+</html>
